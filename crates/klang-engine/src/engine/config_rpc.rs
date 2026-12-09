@@ -137,6 +137,9 @@ impl KlangEngine {
         if report.global_updated {
             self.global = self.store.load_global().map_err(map_cfg_err)?;
         }
+        if let Ok(devices) = self.store.load_devices() {
+            self.devices = devices;
+        }
 
         if p.mode == SettingsImportMode::Replace
             && let Some(active) = &self.state.active_profile

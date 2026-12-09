@@ -78,6 +78,9 @@ impl KlangEngine {
             };
             return Some((virtual_pw_name(v.kind, &v.id), class));
         }
+        if let Some(resolved) = self.resolve_device_alias(target, snap) {
+            return Some((resolved.node_name, resolved.media_class));
+        }
         if let Ok(raw_id) = target.parse::<u32>() {
             return snap
                 .node(PwNodeId(raw_id))

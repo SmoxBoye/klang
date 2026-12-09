@@ -22,6 +22,7 @@ Machine-readable spec: [openrpc.json](openrpc.json).
 - [`midi.*`](#midi) (9 methods)
 - [`services.*`](#services) (5 methods)
 - [`config.*`](#config) (9 methods)
+- [`devices.*`](#devices) (3 methods)
 - [Shared Types](#shared-types)
 - [Standard Error Codes](#standard-error-codes)
 
@@ -1095,6 +1096,48 @@ Migrate an EasyEffects config directory (presets and autoload device FX) into Kl
 
 ---
 
+## `devices.*` <a id="devices"></a>
+
+### `devices.list`
+
+List configured hardware device bindings, active PipeWire matches, fallback resolution, and per-device DSP chains.
+
+**Parameters:** None
+
+**Result:** array&lt;[`DeviceBindingInfo`](#type-devicebindinginfo)&gt;
+
+### `devices.set`
+
+Create or update a persistent hardware device binding ([devices.<alias>]) and reconcile sends and device DSP.
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `alias` | `string` | yes | Logical alias slug (e.g. `"headset"`, `"speakers"`). |
+| `bluetooth_address` | `string` \| `null` | no | Optional case-insensitive glob matching PipeWire `api.bluez5.address`. |
+| `description` | `string` \| `null` | no | Optional case-insensitive glob matching PipeWire `node.description`. |
+| `device_serial` | `string` \| `null` | no | Optional case-insensitive glob matching PipeWire `device.serial`. |
+| `dsp_chain` | array&lt;[`DspSlot`](#type-dspslot)&gt; | no | Optional per-device inline DSP chain applied across all profiles. |
+| `fallback` | array&lt;`string`&gt; | no | Ordered fallback aliases or PipeWire `node.name`s used when this device is unplugged. |
+| `node_name` | `string` \| `null` | no | Optional case-insensitive glob matching PipeWire `node.name`. |
+
+**Result:** [`DeviceBindingInfo`](#type-devicebindinginfo)
+
+### `devices.remove`
+
+Remove a persistent hardware device binding by alias and reconcile sends and device DSP.
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `alias` | `string` | yes | Logical alias slug to remove. |
+
+**Result:** `null`
+
+---
+
 ## Shared Types
 
 ### `AppStreamInfo` <a id="type-appstreaminfo"></a>
@@ -1167,6 +1210,25 @@ Full point-in-time daemon state returned by `system.snapshot`.
 Audio gain or level measured in decibels (`dB`), guaranteed finite.
 
 **Type:** `float`
+
+### `DeviceBindingInfo` <a id="type-devicebindinginfo"></a>
+
+Live status and configuration for one hardware device binding (`[devices.<alias>]`).
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `alias` | `string` | yes | Logical alias slug (e.g. `"headset"`, `"speakers"`). |
+| `bluetooth_address` | `string` \| `null` | no | Optional case-insensitive glob matching PipeWire `api.bluez5.address`. |
+| `description` | `string` \| `null` | no | Optional case-insensitive glob matching PipeWire `node.description`. |
+| `device_serial` | `string` \| `null` | no | Optional case-insensitive glob matching PipeWire `device.serial`. |
+| `dsp_chain` | array&lt;[`DspSlot`](#type-dspslot)&gt; | no | Per-device inline DSP chain applied across all profiles when matched. |
+| `fallback` | array&lt;`string`&gt; | no | Ordered fallback aliases or PipeWire `node.name`s used when this device is unplugged. |
+| `matched_node_id` | [`NodeId`](#type-nodeid) \| `null` | no | Live PipeWire node ID directly matching this binding, if currently connected. |
+| `matched_node_name` | `string` \| `null` | no | Live PipeWire `node.name` directly matching this binding, if currently connected. |
+| `node_name` | `string` \| `null` | no | Optional case-insensitive glob matching PipeWire `node.name`. |
+| `resolved_node_id` | [`NodeId`](#type-nodeid) \| `null` | no | Effective live PipeWire node ID after following `fallback` targets if disconnected. |
+| `resolved_node_name` | `string` \| `null` | no | Effective live PipeWire `node.name` after following `fallback` targets if disconnected. |
+| `using_fallback` | `boolean` | yes | Whether `resolved_node_id` came from a fallback device because the primary is unplugged. |
 
 ### `DspEffectParams` <a id="type-dspeffectparams"></a>
 

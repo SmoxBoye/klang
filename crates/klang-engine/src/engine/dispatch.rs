@@ -44,6 +44,7 @@ impl KlangEngine {
                 "profile" => return self.dispatch_profile(source, method_name, params),
                 "history" => return self.dispatch_history(source, method_name, params),
                 "config" => return self.dispatch_config(source, method_name, params),
+                "devices" => return self.dispatch_devices(source, method_name, params),
                 _ => {}
             }
         }

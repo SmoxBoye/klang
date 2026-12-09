@@ -3,6 +3,7 @@
 mod autoeq;
 mod config_rpc;
 mod convert;
+mod devices_rpc;
 mod dispatch;
 mod dsp_runtime;
 mod history;
@@ -14,7 +15,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use klang_config::{ConfigError, ConfigStore, GlobalConfig};
+use klang_config::{ConfigError, ConfigStore, DevicesConfig, GlobalConfig};
 use klang_dsp::{ExternalPluginHost, PassthroughPluginHost};
 use klang_protocol::{
     ClientSource, Decibels, DspSlot, EventNotification, NodeId, Revision, RpcError, RpcErrorCode,
@@ -90,6 +91,7 @@ pub struct KlangEngine {
     pub(super) backend: Box<dyn PipeWireBackend>,
     pub(super) store: ConfigStore,
     pub(super) global: GlobalConfig,
+    pub(super) devices: DevicesConfig,
     pub(super) state: EngineState,
     pub(super) revision: Revision,
     pub(super) history: HistoryStack,
@@ -97,6 +99,9 @@ pub struct KlangEngine {
     dsp_nodes: HashMap<NodeId, ManagedNodeDsp>,
     /// Attached device FX processors, by device `node.name`.
     device_dsp: HashMap<String, DeviceDsp>,
+    /// Active PipeWire links maintained for virtual-node `sends`, keyed by
+    /// `(virtual_node_id, destination_key)` -> `(src_pw_id, dest_pw_id)`.
+    pub(super) managed_send_links: HashMap<(String, String), (PwNodeId, PwNodeId)>,
     /// `(node.name, node ID)` device inserts that failed to attach; retried only after the next
     /// committed change or when the device reappears under a new ID.
     failed_device_inserts: HashSet<(String, NodeId)>,
@@ -141,8 +146,8 @@ impl KlangEngine {
                 &profile,
                 GainCeilingPolicy::Clamp,
             ));
-            engine.sync_all_virtual_dsp();
         }
+        engine.sync_all_virtual_dsp();
         engine
     }
 
@@ -193,17 +198,20 @@ impl KlangEngine {
         plugin_host: Arc<dyn ExternalPluginHost>,
     ) -> Self {
         let global = store.load_global().unwrap_or_default();
+        let devices = store.load_devices().unwrap_or_default();
         let history = HistoryStack::new(global.undo_limit);
         Self {
             backend,
             store,
             global,
+            devices,
             state: EngineState::default(),
             revision: Revision::default(),
             history,
             tx_log: TxTouchLog::default(),
             dsp_nodes: HashMap::new(),
             device_dsp: HashMap::new(),
+            managed_send_links: HashMap::new(),
             failed_device_inserts: HashSet::new(),
             dsp_block_frames: 0,
             plugin_host,
@@ -259,8 +267,9 @@ impl KlangEngine {
     /// # Errors
     /// Returns [`RpcError`] if reading the PipeWire graph or updating stream metadata fails.
     pub fn reconcile_streams(&mut self) -> Result<usize, RpcError> {
-        // Devices come and go (hotplug, profile switches); keep device FX attached to them.
+        // Devices come and go (hotplug, profile switches); keep device FX and send links attached.
         self.sync_device_dsp();
+        self.sync_virtual_sends();
         self.flush_autosave_if_due();
         self.apply_routing_rules()
     }
