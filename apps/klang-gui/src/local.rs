@@ -141,9 +141,11 @@ impl LocalStore {
                 LocalRequest::SaveGuiState => {
                     let theme = state.theme_id().to_owned();
                     let tray = state.tray.enabled;
+                    let ui_scale = round_ui_scale_f64(state.ui_scale);
                     if let Err(err) = self.update_gui_state(|s| {
                         s.theme = Some(theme);
                         s.tray = Some(tray);
+                        s.ui_scale = Some(ui_scale);
                     }) {
                         warn!(%err, "could not save gui.toml");
                         state.set_toast(format!(
@@ -197,6 +199,12 @@ impl LocalStore {
             ));
         }
     }
+}
+
+/// Rounds a clamped scale factor to two decimal places as `f64` so `gui.toml` writes `1.1`
+/// instead of `f32`'s `1.100000023841858`.
+fn round_ui_scale_f64(scale: f32) -> f64 {
+    (f64::from(klang_ui::clamp_ui_scale(scale)) * 100.0).round() / 100.0
 }
 
 #[derive(Debug, Default)]
@@ -525,13 +533,20 @@ mod tests {
         let mut state = UiState::default();
         state.install_themes(local.load_themes());
         state.choose_theme("slate-light");
+        state.choose_ui_scale(1.1);
         state.toggle_tray();
         assert!(local.serve(&mut state));
 
         let saved = local.gui_state();
         assert_eq!(saved.theme.as_deref(), Some("slate-light"));
+        assert_eq!(saved.ui_scale, Some(1.1));
         assert_eq!(saved.tray, Some(false));
         assert_eq!(saved.window, Some(window));
+        let raw_toml = fs::read_to_string(dir.path().join("gui.toml")).unwrap();
+        assert!(
+            raw_toml.contains("ui_scale = 1.1\n"),
+            "gui.toml should serialize clean decimal ui_scale: {raw_toml}"
+        );
 
         local.save_window(WindowGeometry {
             maximized: true,
@@ -539,6 +554,7 @@ mod tests {
         });
         let resaved = local.gui_state();
         assert_eq!(resaved.theme.as_deref(), Some("slate-light"));
+        assert_eq!(resaved.ui_scale, Some(1.1));
         assert!(resaved.window.unwrap().maximized);
     }
 
